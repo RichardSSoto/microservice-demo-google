@@ -1,0 +1,192 @@
+# OpenTelemetry Collector
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    name: observability
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+  namespace: observability
+data:
+  otel-collector-config.yaml: |
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+      
+      prometheus:
+        config:
+          scrape_configs:
+            - job_name: 'microservices-demo/recommendationservice'
+              scrape_interval: 10s
+              static_configs:
+                - targets: ['recommendationservice:8080']
+            
+            - job_name: 'microservices-demo/paymentservice'
+              scrape_interval: 10s
+              static_configs:
+                - targets: ['paymentservice.default.svc.cluster.local:9464']
+            
+            - job_name: 'microservices-demo/frontend'
+              scrape_interval: 10s
+              static_configs:
+                - targets: ['frontend.default.svc.cluster.local:8080']
+              metric_relabel_configs:
+                - source_labels: [__name__]
+                  regex: 'frontend.*'
+                  action: keep
+
+            # CONFIGURACIÓN CARTSERVICE - MÉTRICAS PROMETHEUS
+            - job_name: 'microservices-demo/cartservice'
+              scrape_interval: 5s
+              static_configs:
+                - targets: ['cartservice.default.svc.cluster.local:8080']
+              metrics_path: '/metrics'
+              metric_relabel_configs:
+                # Mantener métricas específicas del cartservice
+                - source_labels: [__name__]
+                  regex: '(cartservice_|http_|grpc_|process_|dotnet_|otel_).*'
+                  action: keep
+                # Agregar etiquetas de servicio
+                - source_labels: [job]
+                  target_label: service_name
+                  replacement: 'cartservice'
+                # Métricas específicas de Redis
+                - source_labels: [__name__]
+                  regex: 'cartservice_redis_.*'
+                  target_label: component
+                  replacement: 'redis'
+
+    extensions:
+      health_check:
+        endpoint: 0.0.0.0:13133
+      
+    processors:
+      batch:
+        timeout: 1s
+        send_batch_size: 1024
+      resource:
+        attributes:
+          - key: service.namespace
+            value: microservices-demo
+            action: upsert
+
+    exporters:
+      otlp/jaeger:
+        endpoint: jaeger-collector.observability.svc.cluster.local:4317
+        tls:
+          insecure: true
+      prometheus:
+        endpoint: "0.0.0.0:8889"
+      loki:
+        endpoint: http://loki:3100/loki/api/v1/push
+      logging:
+        loglevel: debug
+        
+    service:
+      extensions: [health_check]
+      telemetry:
+        metrics:
+          address: 0.0.0.0:8888
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [batch, resource]
+          exporters: [otlp/jaeger]
+        metrics:
+          receivers: [otlp, prometheus]
+          processors: [batch, resource]
+          exporters: [prometheus, logging]
+        logs:
+          receivers: [otlp]
+          processors: [batch, resource]
+          exporters: [loki]
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/component: data-collection
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+    spec:
+      containers:
+      - name: otel-collector
+        image: otel/opentelemetry-collector-contrib:0.88.0
+        args: ["--config=/etc/otel-collector-config.yaml"]
+        volumeMounts:
+        - name: config
+          mountPath: /etc/otel-collector-config.yaml
+          subPath: otel-collector-config.yaml
+        ports:
+        - name: otlp-grpc
+          containerPort: 4317
+          protocol: TCP
+        - name: otlp-http
+          containerPort: 4318
+          protocol: TCP
+        - name: metrics
+          containerPort: 8889
+          protocol: TCP
+        - name: internal-met
+          containerPort: 8888
+          protocol: TCP
+        - name: health
+          containerPort: 13133
+          protocol: TCP
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+      volumes:
+      - name: config
+        configMap:
+          name: otel-collector-config
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otel-collector
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: otel-collector
+    app.kubernetes.io/component: data-collection
+spec:
+  selector:
+    app: otel-collector
+  ports:
+  - name: otlp-grpc
+    port: 4317
+    targetPort: 4317
+  - name: otlp-http
+    port: 4318
+    targetPort: 4318
+  - name: metrics
+    port: 8889
+    targetPort: 8889
+  - name: internal-met
+    port: 8888
+    targetPort: 8888

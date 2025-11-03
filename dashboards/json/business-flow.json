@@ -1,0 +1,163 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "E-commerce Customer Journey",
+    "tags": ["business", "e-commerce", "customer-journey", "flow"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "title": "Customer Journey Overview",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{job=\"frontend\",handler=~\".*home.*\"}[$time_range]))",
+            "legendFormat": "Home Visits",
+            "refId": "A"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"frontend\",handler=~\".*product.*\"}[$time_range]))",
+            "legendFormat": "Product Views",
+            "refId": "B"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"cartservice\"}[$time_range]))",
+            "legendFormat": "Cart Actions",
+            "refId": "C"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"checkoutservice\"}[$time_range]))",
+            "legendFormat": "Checkouts",
+            "refId": "D"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "thresholds": {
+              "steps": [
+                {"color": "green", "value": null},
+                {"color": "yellow", "value": 5},
+                {"color": "red", "value": 20}
+              ]
+            }
+          }
+        },
+        "options": {
+          "colorMode": "background",
+          "orientation": "horizontal"
+        },
+        "gridPos": {"h": 4, "w": 24, "x": 0, "y": 0}
+      },
+      {
+        "id": 2,
+        "title": "Conversion Funnel",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{job=\"frontend\",handler=~\".*home.*\"}[$time_range]))",
+            "legendFormat": "1. Home Visits",
+            "refId": "A"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"productcatalogservice\"}[$time_range]))",
+            "legendFormat": "2. Product Catalog",
+            "refId": "B"
+          },
+          {
+            "expr": "sum(rate(recommendation_requests_total[$time_range]))",
+            "legendFormat": "3. Recommendations",
+            "refId": "C"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"cartservice\"}[$time_range]))",
+            "legendFormat": "4. Cart Operations",
+            "refId": "D"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"checkoutservice\"}[$time_range]))",
+            "legendFormat": "5. Checkout",
+            "refId": "E"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"paymentservice\"}[$time_range]))",
+            "legendFormat": "6. Payment",
+            "refId": "F"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 10
+            }
+          }
+        },
+        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 4}
+      },
+      {
+        "id": 3,
+        "title": "Revenue Impact Metrics",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{job=\"paymentservice\",status=\"200\"}[$time_range]))",
+            "legendFormat": "Successful Payments",
+            "refId": "A"
+          },
+          {
+            "expr": "sum(rate(http_requests_total{job=\"paymentservice\",status=~\"4..|5..\"}[$time_range]))",
+            "legendFormat": "Failed Payments",
+            "refId": "B"
+          },
+          {
+            "expr": "(sum(rate(http_requests_total{job=\"paymentservice\",status=\"200\"}[$time_range])) / sum(rate(http_requests_total{job=\"paymentservice\"}[$time_range]))) * 100",
+            "legendFormat": "Payment Success Rate %",
+            "refId": "C"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2
+            }
+          },
+          "overrides": [
+            {
+              "matcher": {"id": "byRegexp", "options": ".*Payments"},
+              "properties": [
+                {"id": "unit", "value": "reqps"},
+                {"id": "custom.axisPlacement", "value": "left"}
+              ]
+            },
+            {
+              "matcher": {"id": "byRegexp", "options": ".*Success Rate %"},
+              "properties": [
+                {"id": "unit", "value": "percent"},
+                {"id": "custom.axisPlacement", "value": "right"}
+              ]
+            }
+          ]
+        },
+        "gridPos": {"h": 8, "w": 24, "x": 0, "y": 12}
+      }
+    ],
+    "templating": {
+      "list": [
+        {
+          "name": "time_range",
+          "type": "custom",
+          "options": [
+            {"text": "5m", "value": "5m", "selected": true},
+            {"text": "15m", "value": "15m"},
+            {"text": "1h", "value": "1h"}
+          ]
+        }
+      ]
+    },
+    "refresh": "10s"
+  }
+}

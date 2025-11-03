@@ -1,0 +1,120 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loadgen K6 Control Panel - MGL870</title>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #f4f6fa; margin: 0; }
+    h1 { text-align: center; margin-top: 24px; color: #2d3748; }
+    .container { max-width: 700px; margin: 32px auto; background: #fff; border-radius: 12px; box-shadow: 0 2px 8px #0001; padding: 32px; }
+    .services { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+    .card { background: #f9fafb; border-radius: 8px; box-shadow: 0 1px 4px #0001; padding: 24px; width: 280px; display: flex; flex-direction: column; align-items: center; }
+    .card h2 { margin: 0 0 12px 0; font-size: 1.2em; color: #3b4252; }
+    .controls { display: flex; gap: 8px; margin-top: 12px; }
+    .status { margin-top: 8px; font-size: 0.95em; }
+    .active { color: #38a169; font-weight: bold; }
+    .down { color: #e53e3e; font-weight: bold; }
+    .idle { color: #718096; }
+    button { background: #3182ce; color: #fff; border: none; border-radius: 4px; padding: 8px 16px; cursor: pointer; font-size: 1em; transition: background 0.2s; }
+    button:hover { background: #2563eb; }
+    .reset-btn { margin: 32px auto 0 auto; display: block; background: #e53e3e; }
+    .notification { text-align: center; margin-top: 16px; font-size: 1em; color: #2b6cb0; }
+  </style>
+</head>
+<body>
+  <h1>Loadgen K6 Control Panel-MGL870</h1>
+  <div class="container">
+    <div class="services" id="services">
+      <!-- Cards will be rendered here -->
+    </div>
+    <button class="reset-btn" onclick="resetAll()">Reset All</button>
+    <div class="notification" id="notification"></div>
+  </div>
+  <script>
+    const serviceList = [
+  { name: 'cartservice', label: 'Cart Service (gRPC)' },
+      { name: 'frontend', label: 'Frontend' },
+      { name: 'paymentservice', label: 'Payment Service' },
+      { name: 'recommendationservice', label: 'Recommendation Service' }
+    ];
+
+    function renderServices(statuses = {}) {
+      const container = document.getElementById('services');
+      container.innerHTML = '';
+      serviceList.forEach(svc => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.innerHTML = `
+          <h2>${svc.label}</h2>
+          <label>Carga (VUs): <input type="number" id="${svc.name}-rate" value="10" min="1" max="100" style="width:60px;"></label>
+          <div class="controls">
+              <button onclick="startLoad('${svc.name}')">Start Load</button>
+              <button onclick="stopLoad('${svc.name}')">Stop Load</button>
+              <button onclick="simulateDown('${svc.name}')">Simulate Down (HTTP)</button>
+              ${svc.name === 'cartservice' ? `<button onclick="simulateDownGrpc('${svc.name}')">Simulate Down (gRPC)</button><button onclick="scalePod('${svc.name}', 0)">Scale Down (0)</button><button onclick="scalePod('${svc.name}', 1)">Scale Up (1)</button>` : ''}
+    function scalePod(service, replicas) {
+      fetch(`/scale-pod?service=${service}&replicas=${replicas}`)
+        .then(res => res.text())
+        .then(msg => showNotification(msg))
+        .catch(err => showNotification('Error: ' + err));
+    }
+          </div>
+          <div class="status" id="${svc.name}-status">${statusText(statuses[svc.name])}</div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function statusText(status) {
+      if (status === 'active') return '<span class="active">Cargando</span>';
+      if (status === 'down') return '<span class="down">Caído</span>';
+      return '<span class="idle">Idle</span>';
+    }
+
+    function notify(msg) {
+      const n = document.getElementById('notification');
+      n.textContent = msg;
+      setTimeout(() => { n.textContent = ''; }, 2500);
+    }
+
+    function startLoad(service) {
+      const rate = document.getElementById(service + '-rate').value;
+      fetch(`/start-load?service=${service}&rate=${rate}`)
+        .then(() => { notify(`Carga iniciada para ${service}`); refreshStatus(); });
+    }
+    function stopLoad(service) {
+      fetch(`/stop-load?service=${service}`)
+        .then(() => { notify(`Carga detenida para ${service}`); refreshStatus(); });
+    }
+    function simulateDown(service) {
+      fetch(`/simulate-down?service=${service}`)
+          .then(() => { notify(`Simulación de caída HTTP para ${service}`); refreshStatus(); });
+      }
+      function simulateDownGrpc(service) {
+        fetch(`/simulate-down?service=${service}&mode=grpc`)
+          .then(() => { notify(`Simulación de caída gRPC para ${service}`); refreshStatus(); });
+    }
+    function resetAll() {
+      fetch('/reset')
+        .then(() => { notify('Todos los escenarios reiniciados'); refreshStatus(); });
+    }
+
+    function refreshStatus() {
+      fetch('/status')
+        .then(res => res.json())
+        .then(statuses => {
+          serviceList.forEach(svc => {
+            document.getElementById(svc.name + '-status').innerHTML = statusText(statuses[svc.name]);
+          });
+        });
+    }
+
+    // Initial render
+    renderServices();
+    refreshStatus();
+    setInterval(refreshStatus, 3000);
+  </script>
+</body>
+</html>

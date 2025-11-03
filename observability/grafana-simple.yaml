@@ -1,0 +1,1735 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: observability
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus.observability.svc.cluster.local:9090
+        isDefault: true
+        editable: true
+        basicAuth: false
+        jsonData:
+          httpMethod: GET
+          manageAlerts: true
+          prometheusType: Prometheus
+          prometheusVersion: 2.40.0
+
+      - name: Jaeger
+        type: jaeger
+        uid: jaeger
+        access: proxy
+        url: http://jaeger-query.observability.svc.cluster.local:16686
+        editable: true
+        isDefault: false
+
+      - name: Loki
+        type: loki
+        uid: loki
+        access: proxy
+        url: http://loki.observability.svc.cluster.local:3100
+        editable: true
+        isDefault: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-providers
+  namespace: observability
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: 'microservices'
+        orgId: 1
+        folder: 'Microservices'
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 10
+        allowUiUpdates: true
+        options:
+          path: /etc/grafana/provisioning/dashboards/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: observability
+data:
+  recommendationservice.json: |
+    {
+      "id": null,
+      "title": "RecommendationService - Service Observability",
+      "tags": ["microservices", "recommendations", "golden-signals"],
+      "timezone": "browser",
+      "panels": [
+        {
+          "id": 1,
+          "title": "Service Health",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "max(kube_deployment_status_replicas_available{deployment=\"recommendationservice\"}) OR 0",
+              "legendFormat": "RecommendationService Available",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "red", "value": null},
+                  {"color": "green", "value": 1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0}
+        },
+        {
+          "id": 2,
+          "title": "Prometheus Targets",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "count(up == 1)",
+              "legendFormat": "Targets Up",
+              "refId": "A"
+            },
+            {
+              "expr": "count(up == 0)",
+              "legendFormat": "Targets Down",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 6, "y": 0}
+        },
+        {
+          "id": 3,
+          "title": "Available Metrics",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "prometheus_tsdb_head_series",
+              "legendFormat": "Time Series",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 0, "y": 6}
+        },
+        {
+          "id": 4,
+          "title": "Query Rate",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(prometheus_http_requests_total[5m])",
+              "legendFormat": "{{handler}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 12, "y": 6}
+        }
+      ],
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "refresh": "5s",
+      "schemaVersion": 39,
+      "version": 1
+    }
+  platform-overview.json: |
+    {
+      "id": null,
+      "title": "Microservices Platform - Overview",
+      "tags": ["microservices", "platform", "overview"],
+      "timezone": "browser",
+      "templating": {
+        "list": [
+          {
+            "name": "service",
+            "type": "query",
+            "query": "label_values(up{job=\"otel-collector\"}, exported_job)",
+            "current": {"text": "All", "value": ["$__all"]},
+            "includeAll": true,
+            "multi": true,
+            "options": []
+          },
+          {
+            "name": "timerange",
+            "type": "interval",
+            "query": "1m,5m,15m,30m,1h,6h",
+            "current": {"text": "5m", "value": "5m"},
+            "options": [
+              {"text": "1m", "value": "1m"},
+              {"text": "5m", "value": "5m", "selected": true},
+              {"text": "15m", "value": "15m"},
+              {"text": "30m", "value": "30m"},
+              {"text": "1h", "value": "1h"},
+              {"text": "6h", "value": "6h"}
+            ]
+          },
+          {
+            "name": "namespace",
+            "type": "query",
+            "query": "label_values(up, kubernetes_namespace)",
+            "current": {"text": "All", "value": ["$__all"]},
+            "includeAll": true,
+            "multi": true,
+            "options": []
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Services Status",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "count(kube_deployment_status_replicas_available > 0) OR vector(0)",
+              "legendFormat": "Services Up",
+              "refId": "A"
+            },
+            {
+              "expr": "count(kube_deployment_status_replicas_available == 0) OR vector(0)",
+              "legendFormat": "Services Down",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "red", "value": 1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 4, "w": 12, "x": 0, "y": 0}
+        },
+        {
+          "id": 2,
+          "title": "Services by Job",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "count(up) by (job)",
+              "legendFormat": "{{job}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 5
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 4}
+        }
+      ],
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "refresh": "10s",
+      "schemaVersion": 39,
+      "version": 1
+    }
+  cartservice.json: |
+    {
+      "id": null,
+      "title": "CartService - E-commerce Observability",
+      "tags": ["microservices", "cart", "redis", "e-commerce"],
+      "timezone": "browser",
+      "templating": {
+        "list": [
+          {
+            "name": "interval",
+            "type": "interval",
+            "query": "30s,1m,5m,10m,30m,1h",
+            "current": {"text": "5m", "value": "5m"},
+            "options": [
+              {"text": "30s", "value": "30s"},
+              {"text": "1m", "value": "1m"},
+              {"text": "5m", "value": "5m", "selected": true},
+              {"text": "10m", "value": "10m"},
+              {"text": "30m", "value": "30m"},
+              {"text": "1h", "value": "1h"}
+            ]
+          },
+          {
+            "name": "method",
+            "type": "query",
+            "query": "label_values(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\"}, method)",
+            "current": {"text": "All", "value": ["$__all"]},
+            "includeAll": true,
+            "multi": true,
+            "options": []
+          },
+          {
+            "name": "percentile",
+            "type": "custom",
+            "query": "0.50,0.95,0.99",
+            "current": {"text": "0.95", "value": "0.95"},
+            "options": [
+              {"text": "50th", "value": "0.50"},
+              {"text": "95th", "value": "0.95", "selected": true},
+              {"text": "99th", "value": "0.99"}
+            ]
+          }
+        ]
+      },
+      "annotations": {
+        "list": [
+          {
+            "name": "Deployments",
+            "datasource": "Prometheus",
+            "enable": true,
+            "expr": "changes(kube_deployment_status_observed_generation{deployment=\"cartservice\"}[5m]) > 0",
+            "iconColor": "green",
+            "titleFormat": "CartService Deployment"
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Cart gRPC Operations Rate",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\", method=~\"$method\"}[$interval])) by (method)",
+              "legendFormat": "{{method}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 0, "y": 0}
+        },
+        {
+          "id": 2,
+          "title": "Cart gRPC Operation Latency",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "histogram_quantile($percentile, sum(rate(cartservice_grpc_request_duration_seconds_bucket{service_name=\"cartservice\", method=~\"$method\"}[$interval])) by (le, method))",
+              "legendFormat": "{{method}} p$percentile",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 12, "y": 0}
+        },
+        {
+          "id": 3,
+          "title": "Redis Operations",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(cartservice_redis_operations_total{service_name=\"cartservice\"})",
+              "legendFormat": "Total Redis Ops",
+              "refId": "A"
+            }
+          ],
+          "alert": {
+            "name": "Redis Ops Saturation or Connection Error",
+            "conditions": [
+              {
+                "evaluator": {"type": "gt", "params": [1000]},
+                "operator": {"type": "or"},
+                "query": {"params": ["A"]},
+                "reducer": {"type": "last"},
+                "type": "query"
+              },
+              {
+                "evaluator": {"type": "gt", "params": [0]},
+                "operator": {"type": "or"},
+                "query": {"params": ["B"]},
+                "reducer": {"type": "last"},
+                "type": "query"
+              }
+            ],
+            "for": "5m",
+            "message": "Redis en CartService: saturación (>1000 ops) o errores de conexión detectados.",
+            "noDataState": "OK",
+            "execErrState": "Alerting",
+            "notifications": []
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 100},
+                  {"color": "red", "value": 1000}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 8, "x": 0, "y": 6}
+        },
+        {
+          "id": 4,
+          "title": ".NET GC Collections",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(dotnet_gc_collections_total{service_name=\"cartservice\"})",
+              "legendFormat": "GC Collections",
+              "refId": "A"
+            }
+          ],
+          "alert": {
+            "name": ".NET Health Unhealthy",
+            "conditions": [
+              {
+                "evaluator": {"type": "gt", "params": [5]},
+                "operator": {"type": "and"},
+                "query": {"params": ["A"]},
+                "reducer": {"type": "last"},
+                "type": "query"
+              }
+            ],
+            "for": "5m",
+            "message": "El servicio CartService reporta unhealthy en .NET (GC Collections > 5). Revisa el estado de la aplicación.",
+            "noDataState": "OK",
+            "execErrState": "Alerting",
+            "notifications": []
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 1},
+                  {"color": "red", "value": 5}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 8, "x": 8, "y": 6}
+        },
+        {
+          "id": 5,
+          "title": "Service Health",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "up{exported_instance=\"cartservice.default.svc.cluster.local:8080\"}",
+              "legendFormat": "CartService",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "red", "value": null},
+                  {"color": "green", "value": 1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 8, "x": 16, "y": 6}
+        },
+        {
+          "id": 6,
+          "title": "Redis Operations Rate",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(cartservice_redis_operations_total{service_name=\"cartservice\"}[5m])) by (operation)",
+              "legendFormat": "{{operation}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 0, "y": 12}
+        },
+        {
+          "id": 7,
+          "title": "HTTP Requests by Route",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(http_server_request_duration_seconds_count{service_name=\"cartservice\"}[5m])) by (http_route)",
+              "legendFormat": "{{http_route}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 12, "y": 12}
+        },
+        {
+          "id": 8,
+          "title": "Memory Usage",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "dotnet_process_memory_working_set_bytes{service_name=\"cartservice\"}",
+              "legendFormat": "Working Set",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "bytes",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 24, "x": 0, "y": 18}
+        },
+        {
+          "id": 9,
+          "title": "SLA Compliance (99.9% target)",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "(1 - (sum(rate(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\", status!=\"success\"}[$interval])) or vector(0)) / sum(rate(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\"}[$interval]))) * 100",
+              "legendFormat": "Availability %",
+              "refId": "A"
+            }
+          ],
+          "alert": {
+            "name": "SLA CartService < 99%",
+            "conditions": [
+              {
+                "evaluator": {"type": "lt", "params": [99]},
+                "operator": {"type": "and"},
+                "query": {"params": ["A"]},
+                "reducer": {"type": "last"},
+                "type": "query"
+              }
+            ],
+            "for": "5m",
+            "message": "El SLA de CartService cayó por debajo de 99%. Verifica el estado del servicio y dependencias.",
+            "noDataState": "OK",
+            "execErrState": "Alerting",
+            "notifications": []
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 3,
+              "thresholds": {
+                "steps": [
+                  {"color": "red", "value": null},
+                  {"color": "yellow", "value": 99},
+                  {"color": "green", "value": 99.9}
+                ]
+              },
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {"text": "100.000"}
+                  },
+                  "type": "special"
+                }
+              ]
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area",
+            "justifyMode": "center",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 4, "w": 6, "x": 0, "y": 24}
+        },
+        {
+          "id": 10,
+          "title": "Request Rate",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(rate(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\"}[$interval]))",
+              "legendFormat": "Requests/sec",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 10},
+                  {"color": "red", "value": 50}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area"
+          },
+          "gridPos": {"h": 4, "w": 6, "x": 6, "y": 24}
+        },
+        {
+          "id": 11,
+          "title": "Error Rate",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "(sum(rate(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\", status!=\"success\"}[$interval])) or vector(0)) / sum(rate(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\"}[$interval])) * 100",
+              "legendFormat": "Error Rate %",
+              "refId": "A"
+            }
+          ],
+          "alert": {
+            "name": "Error Rate CartService > 1%",
+            "conditions": [
+              {
+                "evaluator": {"type": "gt", "params": [1]},
+                "operator": {"type": "and"},
+                "query": {"params": ["A"]},
+                "reducer": {"type": "last"},
+                "type": "query"
+              }
+            ],
+            "for": "5m",
+            "message": "La tasa de errores de CartService supera el 1%. Revisa los logs y dependencias.",
+            "noDataState": "OK",
+            "execErrState": "Alerting",
+            "notifications": []
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "decimals": 2,
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.1},
+                  {"color": "red", "value": 1}
+                ]
+              },
+              "mappings": [
+                {
+                  "options": {
+                    "match": "null",
+                    "result": {"text": "0.00"}
+                  },
+                  "type": "special"
+                }
+              ]
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area"
+          },
+          "gridPos": {"h": 4, "w": 6, "x": 12, "y": 24}
+        },
+        {
+          "id": 12,
+          "title": "Average Response Time",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(rate(cartservice_grpc_request_duration_seconds_sum{service_name=\"cartservice\"}[$interval])) / sum(rate(cartservice_grpc_request_duration_seconds_count{service_name=\"cartservice\"}[$interval]))",
+              "legendFormat": "Avg Response Time",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "decimals": 3,
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.1},
+                  {"color": "red", "value": 0.5}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area"
+          },
+          "gridPos": {"h": 4, "w": 6, "x": 18, "y": 24}
+        },
+        {
+          "id": 13,
+          "title": "Redis Performance Dashboard",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(cartservice_redis_operation_duration_seconds_bucket{service_name=\"cartservice\"}[$interval])) by (le, operation))",
+              "legendFormat": "{{operation}} p95",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.50, sum(rate(cartservice_redis_operation_duration_seconds_bucket{service_name=\"cartservice\"}[$interval])) by (le, operation))",
+              "legendFormat": "{{operation}} p50",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 28}
+        },
+        {
+          "id": 14,
+          "title": ".NET Health Metrics",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "dotnet_gc_collections_total{service_name=\"cartservice\"}",
+              "legendFormat": "GC {{gc_heap_generation}}",
+              "refId": "A"
+            },
+            {
+              "expr": "dotnet_thread_pool_thread_count_total{service_name=\"cartservice\"}",
+              "legendFormat": "Thread Pool Threads",
+              "refId": "B"
+            },
+            {
+              "expr": "dotnet_exceptions_total{service_name=\"cartservice\"}",
+              "legendFormat": "Exceptions",
+              "refId": "C"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 28}
+        },
+        {
+          "id": 15,
+          "title": "Top Slow Requests (Alert Zone)",
+          "type": "table",
+          "targets": [
+            {
+              "expr": "topk(10, histogram_quantile(0.99, sum(rate(cartservice_grpc_request_duration_seconds_bucket{service_name=\"cartservice\"}[$interval])) by (le, method)))",
+              "legendFormat": "{{method}}",
+              "refId": "A",
+              "format": "table",
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.1},
+                  {"color": "red", "value": 0.5}
+                ]
+              }
+            }
+          },
+          "options": {
+            "showHeader": true,
+            "sortBy": [
+              {"desc": true, "displayName": "Value"}
+            ]
+          },
+          "gridPos": {"h": 6, "w": 24, "x": 0, "y": 36}
+        }
+      ],
+      "alert": {
+        "conditions": [
+          {
+            "evaluator": {
+              "params": [0.5],
+              "type": "gt"
+            },
+            "operator": {
+              "type": "and"
+            },
+            "query": {
+              "params": ["A", "5m", "now"]
+            },
+            "reducer": {
+              "params": [],
+              "type": "avg"
+            },
+            "type": "query"
+            }
+        ],
+        "executionErrorState": "alerting",
+        "for": "5m",
+        "frequency": "10s",
+        "handler": 1,
+        "name": "CartService High Latency Alert",
+        "noDataState": "no_data",
+        "notifications": []
+      },
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "refresh": "5s",
+      "schemaVersion": 39,
+      "version": 1
+    }
+  paymentservice.json: |
+    {
+      "id": null,
+      "title": "PaymentService - Transactions Observability",
+      "tags": ["microservices", "payment", "transactions"],
+      "timezone": "browser",
+      "panels": [
+        {
+          "id": 1,
+          "title": "PaymentService Health",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "max(kube_deployment_status_replicas_available{deployment=\"paymentservice\"}) OR 0",
+              "legendFormat": "PaymentService Available",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 8, "x": 0, "y": 0}
+        },
+        {
+          "id": 2,
+          "title": "Charge Rate (per second)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(paymentservice_charge_total{status=\"success\"}[5m]) OR vector(0)",
+              "legendFormat": "Charges/sec",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 6, "w": 16, "x": 8, "y": 0}
+        },
+        {
+          "id": 3,
+          "title": "Charge Duration (percentiles)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.99, rate(paymentservice_charge_duration_seconds_bucket{status=\"success\"}[5m])) OR vector(0)",
+              "legendFormat": "p99",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.95, rate(paymentservice_charge_duration_seconds_bucket{status=\"success\"}[5m])) OR vector(0)",
+              "legendFormat": "p95",
+              "refId": "B"
+            },
+            {
+              "expr": "histogram_quantile(0.50, rate(paymentservice_charge_duration_seconds_bucket{status=\"success\"}[5m])) OR vector(0)",
+              "legendFormat": "p50 (median)",
+              "refId": "C"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 6}
+        },
+        {
+          "id": 4,
+          "title": "Average Charge Duration",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "(rate(paymentservice_charge_duration_seconds_sum{status=\"success\"}[5m]) / rate(paymentservice_charge_duration_seconds_count{status=\"success\"}[5m])) OR vector(0)",
+              "legendFormat": "Avg Duration",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "decimals": 3,
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.01},
+                  {"color": "red", "value": 0.1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 0, "y": 14}
+        },
+        {
+          "id": 5,
+          "title": "Charge Throughput",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(rate(paymentservice_charge_total[1m])) * 60 OR vector(0)",
+              "legendFormat": "Charges/min",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 100},
+                  {"color": "red", "value": 1000}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 12, "x": 12, "y": 14}
+        }
+      ],
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "refresh": "5s",
+      "schemaVersion": 39,
+      "version": 1
+    }
+  frontend.json: |
+    {
+      "id": null,
+      "title": "Frontend - Web Service Observability",
+      "tags": ["microservices", "frontend", "web", "user-experience"],
+      "timezone": "browser",
+      "panels": [
+        {
+          "id": 1,
+          "title": "Frontend Health",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "max(kube_deployment_status_replicas_available{deployment=\"frontend\"}) OR 0",
+              "legendFormat": "Frontend Available",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 100},
+                  {"color": "red", "value": 1000}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 6, "x": 0, "y": 0}
+        },
+        {
+          "id": 2,
+          "title": "Total Orders",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "frontend_orders_total{status=\"success\"} OR vector(0)",
+              "legendFormat": "Successful Orders",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 6, "x": 6, "y": 0}
+        },
+        {
+          "id": 3,
+          "title": "Cart Operations",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(frontend_cart_operations_total) OR vector(0)",
+              "legendFormat": "Total Operations",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 6, "x": 12, "y": 0}
+        },
+        {
+          "id": 4,
+          "title": "HTTP Requests in Flight",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "frontend_http_requests_in_flight OR vector(0)",
+              "legendFormat": "Active Requests",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 10},
+                  {"color": "red", "value": 50}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 6, "x": 18, "y": 0}
+        },
+        {
+          "id": 5,
+          "title": "Page Views by Type",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(frontend_page_views_total[5m]) OR vector(0)",
+              "legendFormat": "{{page}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6}
+        },
+        {
+          "id": 6,
+          "title": "Product Views by Product",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(frontend_product_views_total[5m]) OR vector(0)",
+              "legendFormat": "{{product_id}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 5
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6}
+        },
+        {
+          "id": 7,
+          "title": "HTTP Request Duration (percentiles)",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.99, rate(frontend_http_request_duration_seconds_bucket[5m]))",
+              "legendFormat": "p99",
+              "refId": "A"
+            },
+            {
+              "expr": "histogram_quantile(0.95, rate(frontend_http_request_duration_seconds_bucket[5m]))",
+              "legendFormat": "p95",
+              "refId": "B"
+            },
+            {
+              "expr": "histogram_quantile(0.50, rate(frontend_http_request_duration_seconds_bucket[5m]))",
+              "legendFormat": "p50 (median)",
+              "refId": "C"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 14}
+        },
+        {
+          "id": 8,
+          "title": "HTTP Request Rate by Method & Path",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(frontend_http_requests_total[5m])",
+              "legendFormat": "{{method}} {{path}} ({{status}})",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 1,
+                "fillOpacity": 5
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 22}
+        },
+        {
+          "id": 9,
+          "title": "Cart Operations Rate",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "rate(frontend_cart_operations_total[5m])",
+              "legendFormat": "{{operation}} - {{status}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 22}
+        },
+        {
+          "id": 10,
+          "title": "Order Rate",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "rate(frontend_orders_total{status=\"success\"}[5m]) OR vector(0)",
+              "legendFormat": "Orders/sec",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ops",
+              "decimals": 3,
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.01},
+                  {"color": "red", "value": 0.1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 8, "x": 0, "y": 30}
+        },
+        {
+          "id": 11,
+          "title": "Health Check Success Rate",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "(rate(frontend_health_checks_total{status=\"success\"}[5m]) / rate(frontend_health_checks_total[5m]) * 100) OR vector(0)",
+              "legendFormat": "Health %",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "steps": [
+                  {"color": "red", "value": null},
+                  {"color": "yellow", "value": 95},
+                  {"color": "green", "value": 99}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 8, "x": 8, "y": 30}
+        },
+        {
+          "id": 12,
+          "title": "Average Response Time",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "(rate(frontend_http_request_duration_seconds_sum[5m]) / rate(frontend_http_request_duration_seconds_count[5m])) OR vector(0)",
+              "legendFormat": "Avg Duration",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "decimals": 3,
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.1},
+                  {"color": "red", "value": 1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "orientation": "horizontal"
+          },
+          "gridPos": {"h": 6, "w": 8, "x": 16, "y": 30}
+        }
+      ],
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "refresh": "5s",
+      "schemaVersion": 39,
+      "version": 1
+    }
+  alerts-infrastructure.json: |
+    {
+      "id": null,
+      "title": "Alerts & Infrastructure Monitoring",
+      "tags": ["alerts", "infrastructure", "monitoring", "sla"],
+      "timezone": "browser",
+      "templating": {
+        "list": [
+          {
+            "name": "severity",
+            "type": "custom",
+            "query": "critical,warning,info",
+            "current": {"text": "All", "value": ["$__all"]},
+            "includeAll": true,
+            "multi": true,
+            "options": [
+              {"text": "Critical", "value": "critical"},
+              {"text": "Warning", "value": "warning"},
+              {"text": "Info", "value": "info"}
+            ]
+          },
+          {
+            "name": "service_filter",
+            "type": "query",
+            "query": "label_values(up{job=\"otel-collector\"}, service_name)",
+            "current": {"text": "All", "value": ["$__all"]},
+            "includeAll": true,
+            "multi": true,
+            "options": []
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "title": "Critical Alerts Dashboard",
+          "type": "table",
+          "targets": [
+            {
+              "expr": "ALERTS{severity=\"critical\"} == 1",
+              "legendFormat": "{{alertname}} - {{service}}",
+              "refId": "A",
+              "format": "table",
+              "instant": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "red", "value": 1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "showHeader": true
+          },
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 0}
+        },
+        {
+          "id": 2,
+          "title": "SLA Compliance Matrix",
+          "type": "heatmap",
+          "targets": [
+            {
+              "expr": "avg_over_time((1 - (rate(http_server_request_duration_seconds_count{http_response_status_code!~\"2..\"}[5m]) / rate(http_server_request_duration_seconds_count[5m]))) * 100[1h:5m])",
+              "legendFormat": "{{service_name}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "custom": {
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "vis": false
+                }
+              }
+            }
+          },
+          "options": {
+            "calculate": false,
+            "yAxis": {
+              "unit": "short"
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8}
+        },
+        {
+          "id": 3,
+          "title": "Response Time SLA Breach",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum(rate(http_server_request_duration_seconds_bucket[5m])) by (le, service_name)) > 0.5",
+              "legendFormat": "{{service_name}} SLA Breach",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.3},
+                  {"color": "red", "value": 0.5}
+                ]
+              },
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 20
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8}
+        },
+        {
+          "id": 4,
+          "title": "Container Resource Usage",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "container_memory_usage_bytes{container!=\"POD\", container!=\"\"} / container_spec_memory_limit_bytes * 100",
+              "legendFormat": "{{container}} Memory %",
+              "refId": "A"
+            },
+            {
+              "expr": "rate(container_cpu_usage_seconds_total{container!=\"POD\", container!=\"\"}[5m]) / container_spec_cpu_quota * container_spec_cpu_period * 100",
+              "legendFormat": "{{container}} CPU %",
+              "refId": "B"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 70},
+                  {"color": "red", "value": 90}
+                ]
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 24, "x": 0, "y": 16}
+        },
+        {
+          "id": 5,
+          "title": "Business Metrics KPIs",
+          "type": "stat",
+          "targets": [
+            {
+              "expr": "sum(cartservice_grpc_request_duration_seconds_count{method=\"AddItem\"})",
+              "legendFormat": "Total Cart Items Added",
+              "refId": "A"
+            },
+            {
+              "expr": "sum(paymentservice_charge_total)",
+              "legendFormat": "Total Payments Processed",
+              "refId": "B"
+            },
+            {
+              "expr": "sum(recommendation_requests_total)",
+              "legendFormat": "Total Recommendations",
+              "refId": "C"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "steps": [
+                  {"color": "blue", "value": null}
+                ]
+              }
+            }
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area"
+          },
+          "gridPos": {"h": 6, "w": 24, "x": 0, "y": 24}
+        },
+        {
+          "id": 6,
+          "title": "Error Rate by Service (Last 24h)",
+          "type": "bargauge",
+          "targets": [
+            {
+              "expr": "sum(rate(http_server_request_duration_seconds_count{http_response_status_code!~\"2..\"}[24h])) by (service_name) / sum(rate(http_server_request_duration_seconds_count[24h])) by (service_name) * 100",
+              "legendFormat": "{{service_name}}",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "thresholds": {
+                "steps": [
+                  {"color": "green", "value": null},
+                  {"color": "yellow", "value": 0.1},
+                  {"color": "red", "value": 1}
+                ]
+              }
+            }
+          },
+          "options": {
+            "orientation": "horizontal",
+            "displayMode": "gradient"
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 30}
+        },
+        {
+          "id": 7,
+          "title": "Traffic Patterns",
+          "type": "timeseries",
+          "targets": [
+            {
+              "expr": "sum(rate(http_server_request_duration_seconds_count[5m])) by (service_name)",
+              "legendFormat": "{{service_name}} req/s",
+              "refId": "A"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "drawStyle": "line",
+                "lineWidth": 2,
+                "fillOpacity": 10,
+                "stacking": {
+                  "mode": "normal"
+                }
+              }
+            }
+          },
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 30}
+        }
+      ],
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "refresh": "30s",
+      "schemaVersion": 39,
+      "version": 1
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana-simple
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana-simple
+  template:
+    metadata:
+      labels:
+        app: grafana-simple
+    spec:
+      securityContext:
+        fsGroup: 472
+        runAsUser: 472
+      containers:
+      - name: grafana
+        image: grafana/grafana:latest
+        ports:
+        - containerPort: 3000
+        env:
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          value: "admin"
+        - name: GF_PATHS_PROVISIONING
+          value: "/etc/grafana/provisioning"
+        - name: GF_ANALYTICS_REPORTING_ENABLED
+          value: "false"
+        - name: GF_ANALYTICS_CHECK_FOR_UPDATES
+          value: "false"
+        volumeMounts:
+        - name: grafana-storage
+          mountPath: /var/lib/grafana
+        - name: grafana-datasources
+          mountPath: /etc/grafana/provisioning/datasources
+        - name: grafana-dashboard-providers
+          mountPath: /etc/grafana/provisioning/dashboards
+        - name: grafana-dashboards
+          mountPath: /etc/grafana/provisioning/dashboards/dashboards
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          initialDelaySeconds: 60
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 5
+        readinessProbe:
+          httpGet:
+            path: /api/health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 5
+          timeoutSeconds: 5
+          failureThreshold: 3
+      volumes:
+      - name: grafana-storage
+        persistentVolumeClaim:
+          claimName: grafana-pvc
+      - name: grafana-datasources
+        configMap:
+          name: grafana-datasources
+      - name: grafana-dashboard-providers
+        configMap:
+          name: grafana-dashboard-providers
+      - name: grafana-dashboards
+        configMap:
+          name: grafana-dashboards
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-simple
+  namespace: observability
+spec:
+  selector:
+    app: grafana-simple
+  ports:
+  - port: 3000
+    targetPort: 3000
+  type: ClusterIP

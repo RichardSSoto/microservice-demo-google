@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Loadgen K6 Control Panel-MGL870</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .service {
+            background: white;
+            margin: 15px 0;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            border-left: 5px solid #007bff;
+        }
+        .service h3 {
+            margin: 0 0 15px 0;
+            color: #007bff;
+            font-size: 1.4em;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .control-group {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+        }
+        .control-group h4 {
+            margin: 0 0 10px 0;
+            color: #495057;
+            font-size: 1em;
+        }
+        .load-control {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 10px 0;
+        }
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        button:hover { transform: translateY(-1px); }
+        .start { background: #28a745; color: white; }
+        .stop { background: #dc3545; color: white; }
+        .failure { background: #ffc107; color: #212529; }
+        .scale-down { background: #fd7e14; color: white; }
+        .scale-up { background: #20c997; color: white; }
+        .status {
+            margin-left: 10px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 12px;
+            text-transform: uppercase;
+        }
+        .status.idle { background: #e9ecef; color: #495057; }
+        .status.active { background: #d4edda; color: #155724; }
+        .status.down { background: #f8d7da; color: #721c24; }
+        .reset {
+            background: linear-gradient(45deg, #6c757d, #495057);
+            color: white;
+            margin-top: 30px;
+            padding: 15px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            border-radius: 8px;
+        }
+        input[type="range"] {
+            width: 120px;
+            margin: 0 10px;
+        }
+        .rate-display {
+            background: #e9ecef;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            min-width: 40px;
+            text-align: center;
+        }
+        .service-icon {
+            width: 24px;
+            height: 24px;
+            background: #007bff;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 12px;
+        }
+        .cartservice .service-icon { background: #28a745; }
+        .frontend .service-icon { background: #007bff; }
+        .paymentservice .service-icon { background: #ffc107; color: #212529; }
+        .recommendationservice .service-icon { background: #dc3545; }
+    </style>
+</head>
+<body>
+    <h1>🚀 Loadgen K6 Control Panel-MGL870</h1>
+    
+    <!-- CartService -->
+    <div class="service cartservice">
+        <h3>
+            <span class="service-icon">🛒</span>
+            CartService (gRPC)
+            <span id="status-cartservice" class="status idle">IDLE</span>
+        </h3>
+        <div class="controls">
+            <div class="control-group">
+                <h4>📈 Load Generation</h4>
+                <div class="load-control">
+                    <button class="start" onclick="startLoad('cartservice')">Start Load</button>
+                    <button class="stop" onclick="stopLoad('cartservice')">Stop Load</button>
+                    <input type="range" id="rate-cartservice" min="1" max="50" value="10" oninput="updateRate('cartservice')">
+                    <span class="rate-display" id="rate-display-cartservice">10</span> VUs
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>💥 Failure Simulation</h4>
+                <div class="load-control">
+                    <button class="failure" onclick="simulateFailure('cartservice', 'grpc')">Simulate gRPC Errors</button>
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>📊 Pod Scaling</h4>
+                <div class="load-control">
+                    <button class="scale-down" onclick="scalePod('cartservice', 0)">Scale Down (0)</button>
+                    <button class="scale-up" onclick="scalePod('cartservice', 1)">Scale Up (1)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Frontend -->
+    <div class="service frontend">
+        <h3>
+            <span class="service-icon">🌐</span>
+            Frontend (HTTP)
+            <span id="status-frontend" class="status idle">IDLE</span>
+        </h3>
+        <div class="controls">
+            <div class="control-group">
+                <h4>📈 Load Generation</h4>
+                <div class="load-control">
+                    <button class="start" onclick="startLoad('frontend')">Start Load</button>
+                    <button class="stop" onclick="stopLoad('frontend')">Stop Load</button>
+                    <input type="range" id="rate-frontend" min="1" max="50" value="10" oninput="updateRate('frontend')">
+                    <span class="rate-display" id="rate-display-frontend">10</span> VUs
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>💥 Failure Simulation</h4>
+                <div class="load-control">
+                    <button class="failure" onclick="simulateFailure('frontend', 'http')">Simulate HTTP Errors</button>
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>📊 Pod Scaling</h4>
+                <div class="load-control">
+                    <button class="scale-down" onclick="scalePod('frontend', 0)">Scale Down (0)</button>
+                    <button class="scale-up" onclick="scalePod('frontend', 1)">Scale Up (1)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- PaymentService -->
+    <div class="service paymentservice">
+        <h3>
+            <span class="service-icon">💳</span>
+            PaymentService (gRPC)
+            <span id="status-paymentservice" class="status idle">IDLE</span>
+        </h3>
+        <div class="controls">
+            <div class="control-group">
+                <h4>📈 Load Generation</h4>
+                <div class="load-control">
+                    <button class="start" onclick="startLoad('paymentservice')">Start Load</button>
+                    <button class="stop" onclick="stopLoad('paymentservice')">Stop Load</button>
+                    <input type="range" id="rate-paymentservice" min="1" max="50" value="10" oninput="updateRate('paymentservice')">
+                    <span class="rate-display" id="rate-display-paymentservice">10</span> VUs
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>💥 Failure Simulation</h4>
+                <div class="load-control">
+                    <button class="failure" onclick="simulateFailure('paymentservice', 'grpc')">Simulate gRPC Errors</button>
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>📊 Pod Scaling</h4>
+                <div class="load-control">
+                    <button class="scale-down" onclick="scalePod('paymentservice', 0)">Scale Down (0)</button>
+                    <button class="scale-up" onclick="scalePod('paymentservice', 1)">Scale Up (1)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- RecommendationService -->
+    <div class="service recommendationservice">
+        <h3>
+            <span class="service-icon">🎯</span>
+            RecommendationService (gRPC)
+            <span id="status-recommendationservice" class="status idle">IDLE</span>
+        </h3>
+        <div class="controls">
+            <div class="control-group">
+                <h4>📈 Load Generation</h4>
+                <div class="load-control">
+                    <button class="start" onclick="startLoad('recommendationservice')">Start Load</button>
+                    <button class="stop" onclick="stopLoad('recommendationservice')">Stop Load</button>
+                    <input type="range" id="rate-recommendationservice" min="1" max="50" value="10" oninput="updateRate('recommendationservice')">
+                    <span class="rate-display" id="rate-display-recommendationservice">10</span> VUs
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>💥 Failure Simulation</h4>
+                <div class="load-control">
+                    <button class="failure" onclick="simulateFailure('recommendationservice', 'grpc')">Simulate gRPC Errors</button>
+                </div>
+            </div>
+            <div class="control-group">
+                <h4>📊 Pod Scaling</h4>
+                <div class="load-control">
+                    <button class="scale-down" onclick="scalePod('recommendationservice', 0)">Scale Down (0)</button>
+                    <button class="scale-up" onclick="scalePod('recommendationservice', 1)">Scale Up (1)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <button class="reset" onclick="resetAll()">🔄 Reset All Scenarios</button>
+
+    <script>
+        // Actualizar display de rate en tiempo real
+        function updateRate(service) {
+            const rate = document.getElementById(`rate-${service}`).value;
+            document.getElementById(`rate-display-${service}`).textContent = rate;
+        }
+
+        // Inicializar displays de rate
+        ['cartservice', 'frontend', 'paymentservice', 'recommendationservice'].forEach(service => {
+            updateRate(service);
+        });
+
+        // Funciones de control de carga
+        async function startLoad(service) {
+            const rate = document.getElementById(`rate-${service}`).value;
+            try {
+                const response = await fetch(`/start-load?service=${service}&rate=${rate}`);
+                const result = await response.text();
+                console.log(result);
+                updateStatus();
+            } catch (error) {
+                console.error('Error starting load:', error);
+            }
+        }
+
+        async function stopLoad(service) {
+            try {
+                const response = await fetch(`/stop-load?service=${service}`);
+                const result = await response.text();
+                console.log(result);
+                updateStatus();
+            } catch (error) {
+                console.error('Error stopping load:', error);
+            }
+        }
+
+        async function simulateFailure(service, mode) {
+            try {
+                const response = await fetch(`/simulate-down?service=${service}&mode=${mode}`);
+                const result = await response.text();
+                console.log(result);
+                updateStatus();
+            } catch (error) {
+                console.error('Error simulating failure:', error);
+            }
+        }
+
+        async function scalePod(service, replicas) {
+            try {
+                const response = await fetch(`/scale-pod?service=${service}&replicas=${replicas}`);
+                const result = await response.text();
+                console.log(result);
+                // Esperar un poco antes de actualizar status para que el scaling tome efecto
+                setTimeout(updateStatus, 2000);
+            } catch (error) {
+                console.error('Error scaling pod:', error);
+            }
+        }
+
+        async function resetAll() {
+            try {
+                await fetch('/reset');
+                console.log('All scenarios reset');
+                updateStatus();
+            } catch (error) {
+                console.error('Error resetting:', error);
+            }
+        }
+
+        // Actualizar estado de los servicios
+        async function updateStatus() {
+            try {
+                const response = await fetch('/status');
+                const status = await response.json();
+                
+                ['cartservice', 'frontend', 'paymentservice', 'recommendationservice'].forEach(service => {
+                    const statusElement = document.getElementById(`status-${service}`);
+                    const currentStatus = status[service] || 'idle';
+                    
+                    statusElement.className = `status ${currentStatus}`;
+                    statusElement.textContent = currentStatus.toUpperCase();
+                });
+            } catch (error) {
+                console.error('Error updating status:', error);
+            }
+        }
+
+        // Actualizar estado cada 3 segundos
+        setInterval(updateStatus, 3000);
+        
+        // Actualizar estado inicial
+        updateStatus();
+    </script>
+</body>
+</html>

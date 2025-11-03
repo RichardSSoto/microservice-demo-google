@@ -1,0 +1,146 @@
+{
+  "dashboard": {
+    "id": null,
+    "title": "Frontend - Service Observability",
+    "tags": ["microservices", "frontend", "user-experience", "web"],
+    "timezone": "browser",
+    "panels": [
+      {
+        "id": 1,
+        "title": "🌐 Frontend Golden Signals",
+        "type": "stat",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{job=\"frontend\"}[$time_range]))",
+            "legendFormat": "RPS",
+            "refId": "A"
+          },
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"frontend\"}[$time_range])) by (le))",
+            "legendFormat": "P95 Latency",
+            "refId": "B"
+          },
+          {
+            "expr": "(sum(rate(http_requests_total{job=\"frontend\",status=~\"5..\"}[$time_range])) / sum(rate(http_requests_total{job=\"frontend\"}[$time_range]))) * 100",
+            "legendFormat": "Error Rate %",
+            "refId": "C"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "thresholds": {
+              "steps": [
+                {"color": "green", "value": null},
+                {"color": "yellow", "value": 10},
+                {"color": "red", "value": 50}
+              ]
+            }
+          },
+          "overrides": [
+            {
+              "matcher": {"id": "byName", "options": "RPS"},
+              "properties": [{"id": "unit", "value": "reqps"}]
+            },
+            {
+              "matcher": {"id": "byName", "options": "P95 Latency"},
+              "properties": [
+                {"id": "unit", "value": "s"},
+                {"id": "thresholds", "value": {
+                  "steps": [
+                    {"color": "green", "value": null},
+                    {"color": "yellow", "value": 0.2},
+                    {"color": "red", "value": 1.0}
+                  ]
+                }}
+              ]
+            },
+            {
+              "matcher": {"id": "byName", "options": "Error Rate %"},
+              "properties": [
+                {"id": "unit", "value": "percent"},
+                {"id": "thresholds", "value": {
+                  "steps": [
+                    {"color": "green", "value": null},
+                    {"color": "yellow", "value": 1},
+                    {"color": "red", "value": 5}
+                  ]
+                }}
+              ]
+            }
+          ]
+        },
+        "options": {
+          "colorMode": "background",
+          "orientation": "horizontal"
+        },
+        "gridPos": {"h": 4, "w": 24, "x": 0, "y": 0}
+      },
+      {
+        "id": 2,
+        "title": "🔄 Frontend Request Patterns",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{job=\"frontend\"}[$time_range])) by (method, handler)",
+            "legendFormat": "{{method}} {{handler}}",
+            "refId": "A"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 10
+            }
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4}
+      },
+      {
+        "id": 3,
+        "title": "👥 User Experience Metrics",
+        "type": "timeseries",
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_seconds_bucket{job=\"frontend\"}[$time_range])) by (le))",
+            "legendFormat": "P50 Response Time",
+            "refId": "A"
+          },
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{job=\"frontend\"}[$time_range])) by (le))",
+            "legendFormat": "P95 Response Time", 
+            "refId": "B"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 15
+            }
+          }
+        },
+        "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4}
+      }
+    ],
+    "templating": {
+      "list": [
+        {
+          "name": "time_range",
+          "type": "custom",
+          "options": [
+            {"text": "1m", "value": "1m"},
+            {"text": "5m", "value": "5m", "selected": true},
+            {"text": "15m", "value": "15m"},
+            {"text": "30m", "value": "30m"}
+          ]
+        }
+      ]
+    },
+    "refresh": "5s"
+  }
+}

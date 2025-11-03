@@ -1,0 +1,183 @@
+# Prometheus Alerting Rules for Microservices Demo
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alerts
+  namespace: observability
+data:
+  alert.rules.yml: |
+    groups:
+    - name: microservices-alerts
+      rules:
+      # CartService Alerts
+      - alert: CartServiceHighLatency
+        expr: histogram_quantile(0.95, sum(rate(cartservice_grpc_request_duration_seconds_bucket{service_name="cartservice"}[5m])) by (le, method)) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+          service: cartservice
+        annotations:
+          summary: "CartService high latency detected"
+          description: "CartService method {{ $labels.method }} has 95th percentile latency of {{ $value }}s for more than 5 minutes"
+      
+      - alert: CartServiceDown
+        expr: up{exported_instance="cartservice.default.svc.cluster.local:8080"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: cartservice
+        annotations:
+          summary: "CartService is down"
+          description: "CartService has been down for more than 1 minute"
+      
+      - alert: CartServiceErrorRate
+        expr: (sum(rate(cartservice_grpc_request_duration_seconds_count{service_name="cartservice", status!="success"}[5m])) or vector(0)) / sum(rate(cartservice_grpc_request_duration_seconds_count{service_name="cartservice"}[5m])) > 0.01
+        for: 3m
+        labels:
+          severity: warning
+          service: cartservice
+        annotations:
+          summary: "CartService error rate is high"
+          description: "CartService error rate is {{ $value }}% for more than 3 minutes"
+      
+      # Redis Performance Alerts
+      - alert: RedisHighLatency
+        expr: histogram_quantile(0.95, sum(rate(cartservice_redis_operation_duration_seconds_bucket{service_name="cartservice"}[5m])) by (le, operation)) > 0.1
+        for: 2m
+        labels:
+          severity: warning
+          service: redis
+          component: cartservice
+        annotations:
+          summary: "Redis operation high latency in CartService"
+          description: "Redis {{ $labels.operation }} operation has 95th percentile latency of {{ $value }}s"
+      
+      # Platform-wide Alerts
+      - alert: ServiceDiscoveryDown
+        expr: count(up{job="otel-collector"} == 1) < 3
+        for: 2m
+        labels:
+          severity: critical
+          service: platform
+        annotations:
+          summary: "Multiple services are down"
+          description: "Less than 3 services are responding. Current count: {{ $value }}"
+      
+      - alert: HighMemoryUsage
+        expr: dotnet_process_memory_working_set_bytes{service_name="cartservice"} > 100 * 1024 * 1024
+        for: 5m
+        labels:
+          severity: warning
+          service: cartservice
+        annotations:
+          summary: "CartService memory usage is high"
+          description: "CartService memory usage is {{ $value }} bytes"
+      
+      # Business Logic Alerts
+      - alert: LowCartActivity
+        expr: rate(cartservice_grpc_request_duration_seconds_count{method="AddItem"}[15m]) < 0.1
+        for: 10m
+        labels:
+          severity: info
+          service: cartservice
+          type: business
+        annotations:
+          summary: "Low cart activity detected"
+          description: "Cart AddItem operations are below 0.1 req/s for 10 minutes"
+      
+      # PaymentService Alerts
+      - alert: PaymentServiceHighLatency
+        expr: histogram_quantile(0.95, sum(rate(paymentservice_charge_duration_seconds_bucket[5m])) by (le)) > 2
+        for: 3m
+        labels:
+          severity: warning
+          service: paymentservice
+        annotations:
+          summary: "Payment processing is slow"
+          description: "Payment processing 95th percentile latency is {{ $value }}s"
+      
+      # Recommendation Service
+      - alert: RecommendationServiceDown
+        expr: up{job="microservices-demo/recommendationservice"} == 0
+        for: 2m
+        labels:
+          severity: warning
+          service: recommendationservice
+        annotations:
+          summary: "Recommendation service is down"
+          description: "Recommendation service has been unavailable for 2 minutes"
+
+    # SLA Monitoring Rules  
+    - name: sla-monitoring
+      rules:
+      - alert: SLABreach
+        expr: (1 - (sum(rate(http_server_request_duration_seconds_count{http_response_status_code!~"2.."}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count[5m]))) * 100 < 99.5
+        for: 5m
+        labels:
+          severity: critical
+          type: sla
+        annotations:
+          summary: "Service availability SLA breach"
+          description: "Service availability is {{ $value }}%, below 99.5% SLA target"
+      
+      - record: instance:availability:rate5m
+        expr: (1 - (sum(rate(http_server_request_duration_seconds_count{http_response_status_code!~"2.."}[5m])) by (service_name) or vector(0) * on(service_name) group_left sum(rate(http_server_request_duration_seconds_count[5m])) by (service_name))) * 100
+      
+      - record: instance:error_rate:rate5m
+        expr: sum(rate(http_server_request_duration_seconds_count{http_response_status_code!~"2.."}[5m])) by (service_name) / sum(rate(http_server_request_duration_seconds_count[5m])) by (service_name) * 100
+
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: alertmanager-config
+  namespace: observability
+data:
+  alertmanager.yml: |
+    global:
+      smtp_smarthost: 'localhost:587'
+      smtp_from: 'alerts@microservices-demo.local'
+    
+    route:
+      group_by: ['alertname', 'service']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 1h
+      receiver: 'web.hook'
+      routes:
+      - match:
+          severity: critical
+        receiver: 'critical-alerts'
+      - match:
+          severity: warning
+        receiver: 'warning-alerts'
+      - match:
+          type: business
+        receiver: 'business-alerts'
+    
+    receivers:
+    - name: 'web.hook'
+      webhook_configs:
+      - url: 'http://webhook-service.observability:8080/webhook'
+    
+    - name: 'critical-alerts'
+      webhook_configs:
+      - url: 'http://webhook-service.observability:8080/critical'
+        title: 'CRITICAL Alert: {{ range .Alerts }}{{ .Annotations.summary }}{{ end }}'
+    
+    - name: 'warning-alerts'
+      webhook_configs:
+      - url: 'http://webhook-service.observability:8080/warning'
+        title: 'Warning: {{ range .Alerts }}{{ .Annotations.summary }}{{ end }}'
+    
+    - name: 'business-alerts'
+      webhook_configs:
+      - url: 'http://webhook-service.observability:8080/business'
+        title: 'Business Alert: {{ range .Alerts }}{{ .Annotations.summary }}{{ end }}'
+    
+    inhibit_rules:
+    - source_match:
+        severity: 'critical'
+      target_match:
+        severity: 'warning'
+      equal: ['alertname', 'service']
